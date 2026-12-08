@@ -1,11 +1,19 @@
 const mongoose = require('mongoose')
 const Doctor = require('../models/Doctor')
+const { doctorCache, doctorsCacheKey } = require('../cache/doctorCache')
 
 async function listDoctors(req, res) {
+  if (doctorCache.has(doctorsCacheKey)) {
+    res.set('X-Cache', 'HIT')
+    return res.status(200).json(doctorCache.get(doctorsCacheKey))
+  }
+
   const doctors = await Doctor.find({})
     .select('name specialization consultationFee isAvailable')
     .sort({ name: 1 })
     .lean()
+  doctorCache.set(doctorsCacheKey, doctors)
+  res.set('X-Cache', 'MISS')
   return res.status(200).json(doctors)
 }
 
@@ -27,6 +35,7 @@ async function toggleAvailability(req, res) {
 
   doctor.isAvailable = !doctor.isAvailable
   await doctor.save()
+  doctorCache.del(doctorsCacheKey)
   return res.status(200).json({
     success: true,
     doctor: {

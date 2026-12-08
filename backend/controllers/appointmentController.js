@@ -2,6 +2,7 @@ const { randomBytes } = require('node:crypto')
 const mongoose = require('mongoose')
 const Appointment = require('../models/Appointment')
 const Doctor = require('../models/Doctor')
+const appointmentEvents = require('../events/appointmentEvents')
 
 const nonCancelledStatuses = [
   'booked',
@@ -61,6 +62,12 @@ async function createAppointment(req, res) {
     fee,
   })
   await appointment.populate('doctorId', 'name specialization')
+  appointmentEvents.emit('appointment-booked', {
+    appointmentNo: appointment.appointmentNo,
+    doctorName: appointment.doctorId.name,
+    date: appointment.date.toISOString(),
+    timeSlot: appointment.timeSlot,
+  })
 
   return res.status(201).json({
     success: true,

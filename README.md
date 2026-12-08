@@ -2,7 +2,7 @@
 
 MediSlot is a clinic appointment booking system built for Set B. The
 implementation covers the React frontend, the Express/Mongoose REST API,
-and validated appointment workflows.
+validated appointment workflows, in-memory caching, and asynchronous reminders.
 
 ## Project structure
 
@@ -11,6 +11,9 @@ backend/
   controllers/       Auth, doctor, and appointment handlers
   middleware/        Logger, JWT guard, role guard, validation, errors
   models/            User, Doctor, and Appointment Mongoose models
+  cache/             Shared node-cache doctor-list cache
+  events/            Shared appointment event emitter
+  listeners/         Asynchronous reminder listener
   scripts/           Idempotent doctor seeder
   routes/            Versioned API route modules
   tests/             Node.js middleware and validation tests
@@ -150,6 +153,47 @@ duplicate email registration returns `409` with
 The API reaches **Level 2**: it exposes resource-oriented URLs, uses HTTP verbs
 for operations, and returns JSON with meaningful HTTP status codes.
 It is not Level 3 because responses do not include hypermedia links/actions (HATEOAS).
+
+## Task 5: Cache, background reminders, and scaling
+
+`GET /api/v1/doctors` uses the in-process `node-cache` entry `doctors:all` with
+a 60-second TTL. Responses include `X-Cache: MISS` when MongoDB is queried and
+`X-Cache: HIT` when served from memory. A successful availability update
+invalidates the entry.
+
+After an appointment is saved, the API emits `appointment-booked` through the
+shared `AppointmentEvents` instance. The listener logs `[REMINDER] start`,
+waits two seconds, and logs `[REMINDER] done`; the API does not await this work.
+Capture the server console during a booking to show the requestLogger line
+before the reminder completion line.
+
+For three MISS and three HIT measurements in Postman, repeat this cycle three
+times: restart the backend, send `GET /doctors` once (MISS), then send it again
+(HIT). Use Postman's **Time** value:
+
+| Request | `X-Cache` | Response time (ms) |
+| --- | --- | ---: |
+| MISS 1 | MISS | Pending Postman measurement |
+| MISS 2 | MISS | Pending Postman measurement |
+| MISS 3 | MISS | Pending Postman measurement |
+| **MISS average** |  | **Pending** |
+| HIT 1 | HIT | Pending Postman measurement |
+| HIT 2 | HIT | Pending Postman measurement |
+| HIT 3 | HIT | Pending Postman measurement |
+| **HIT average** |  | **Pending** |
+
+The HIT average should be lower because cached responses avoid the MongoDB
+query. Replace the pending cells with the measured values and their arithmetic
+means before submitting the report.
+
+With three backend instances, each `node-cache` and EventEmitter exists only
+inside one process, so cache entries and reminder delivery are not shared.
+Replace the cache with Redis and publish reminder jobs to a durable shared
+queue such as BullMQ/Redis, with idempotent workers.
+The read-before-write slot check can race across instances; enforce the
+compound unique MongoDB index (or a transactional reservation) as the
+cross-instance authority. Keeping shared state outside stateless API instances
+lets any instance handle each request safely.
 
 ## Task 2 performance measurements
 

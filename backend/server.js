@@ -5,6 +5,7 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') })
 
 const mongoose = require('mongoose')
 const app = require('./app')
+require('./listeners/reminderListener')
 const User = require('./models/User')
 const Doctor = require('./models/Doctor')
 const Appointment = require('./models/Appointment')
