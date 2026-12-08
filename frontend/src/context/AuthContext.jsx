@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { apiRequest } from '../api.js'
 import AuthContext from './authContext.js'
 
@@ -7,7 +7,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null)
   const [role, setRole] = useState(null)
 
-  async function login(credentials) {
+  const login = useCallback(async (credentials) => {
     const result = await apiRequest('/auth/login', {
       method: 'POST',
       body: JSON.stringify(credentials),
@@ -20,16 +20,21 @@ export function AuthProvider({ children }) {
     setUser(result.user)
     setToken(result.token)
     setRole(result.user.role)
-  }
+  }, [])
 
-  function logout() {
+  const logout = useCallback(() => {
     setUser(null)
     setToken(null)
     setRole(null)
-  }
+  }, [])
+
+  const value = useMemo(
+    () => ({ user, token, role, login, logout }),
+    [user, token, role, login, logout],
+  )
 
   return (
-    <AuthContext.Provider value={{ user, token, role, login, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

@@ -1,4 +1,12 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
 
 export async function apiRequest(path, { token, ...options } = {}) {
   const headers = new Headers(options.headers)
@@ -24,7 +32,7 @@ export async function apiRequest(path, { token, ...options } = {}) {
       typeof payload === 'object' && payload !== null
         ? payload.message || payload.error
         : payload
-    throw new Error(message || `Request failed (${response.status})`)
+    throw new ApiError(message || `Request failed (${response.status})`, response.status)
   }
 
   return payload

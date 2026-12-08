@@ -79,7 +79,12 @@ function BookAppointmentPage() {
         token,
         body: JSON.stringify(appointment),
       })
-      setMessage(`Appointment ${result.appointmentNo} booked successfully.`)
+      const appointmentNo =
+        result.appointment?.appointmentNo ?? result.appointmentNo
+      if (!appointmentNo) {
+        throw new Error('The booking response is missing the appointment number.')
+      }
+      setMessage(`Appointment ${appointmentNo} booked successfully.`)
       setAppointment({
         doctorId: '',
         date: '',

@@ -38,11 +38,14 @@ function App() {
               <Route
                 path="/doctor"
                 element={
-                  <ProtectedRoute allowedRole="doctor">
+                  <ProtectedRoute
+                    allowedRole="doctor"
+                    redirectTo="/my-appointments"
+                  >
                     <Suspense
                       fallback={
                         <div className="notice" role="status">
-                          Loading doctor panel...
+                          Loading doctor tools…
                         </div>
                       }
                     >
