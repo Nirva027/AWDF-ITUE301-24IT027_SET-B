@@ -1,8 +1,8 @@
 # itue301-exam-24IT027-B — MediSlot
 
-MediSlot is a clinic appointment booking system built for Set B. The current
-implementation covers Tasks 1–3: React pages and routing, API consumption and
-lazy loading, and the Express/Mongoose REST API.
+MediSlot is a clinic appointment booking system built for Set B. The
+implementation covers the React frontend, the Express/Mongoose REST API,
+and validated appointment workflows.
 
 ## Project structure
 
@@ -11,6 +11,7 @@ backend/
   controllers/       Auth, doctor, and appointment handlers
   middleware/        Logger, JWT guard, role guard, validation, errors
   models/            User, Doctor, and Appointment Mongoose models
+  scripts/           Idempotent doctor seeder
   routes/            Versioned API route modules
   tests/             Node.js middleware and validation tests
   app.js              Express middleware pipeline and route mounting
@@ -35,7 +36,14 @@ frontend/
 2. From the project root, copy `.env.example` to `.env` and set `MONGO_URI`
    and a long random `JWT_SECRET`. Keep `.env` private; Git ignores it.
 3. The models create the exact collections `User`, `Doctor`, and `Appointment`.
-   Add at least one doctor document to `Doctor` in MongoDB Compass, for example:
+   Seed three sample doctors (including one unavailable doctor) with:
+
+   ```powershell
+   Set-Location 'backend'
+   node scripts/seedDoctors.js
+   ```
+
+   Or add a doctor document to `Doctor` in MongoDB Compass:
 
    ```json
    {
@@ -122,6 +130,20 @@ Run the automated middleware and validation tests with:
 Set-Location 'backend'
 npm test
 ```
+
+## Task 4: Mongoose validation and appointment rules
+
+All three schemas use timestamps and the exact `User`, `Doctor`, and
+`Appointment` collection names. User phone numbers must contain exactly ten
+digits; doctor fees are limited to ₹100–₹5,000. Appointment indexes enforce a
+unique doctor/date/slot for every non-cancelled appointment and accelerate a
+patient's newest-first history query. Dates are stored at UTC midnight, fees
+are calculated by the server, and the doctor seed command is safe to rerun.
+
+The API maps schema validation failures to HTTP 400 with an `errors` list,
+duplicate keys to HTTP 409, and invalid ObjectIds to HTTP 400. For example, a
+duplicate email registration returns `409` with
+`{"success":false,"message":"A record with that unique value already exists."}`.
 
 ## Richardson Maturity Model
 

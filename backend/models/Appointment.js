@@ -8,7 +8,7 @@ const appointmentSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
-      match: /^MS-[A-F\d]{8}$/,
+      match: /^MS\d{13}-[A-F\d]{8}$/,
     },
     patientId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -33,6 +33,7 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       required: true,
       enum: ['in-person', 'video'],
+      default: 'in-person',
     },
     fee: {
       type: Number,
@@ -55,9 +56,10 @@ appointmentSchema.index(
   {
     unique: true,
     partialFilterExpression: {
-      status: { $in: ['booked', 'checked-in', 'in-consultation'] },
+      status: { $in: ['booked', 'checked-in', 'in-consultation', 'completed'] },
     },
   },
 )
+appointmentSchema.index({ patientId: 1, date: -1 })
 
 module.exports = mongoose.model('Appointment', appointmentSchema, 'Appointment')

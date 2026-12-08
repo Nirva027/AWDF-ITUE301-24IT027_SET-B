@@ -42,6 +42,10 @@ test('accepts a valid appointment without querying MongoDB', () => {
   assert.equal(nextCalled, true)
   assert.equal(req.validatedAppointment.doctorId, validAppointment.doctorId)
   assert.equal(req.validatedAppointment.timeSlot, validAppointment.timeSlot)
+  assert.equal(
+    req.validatedAppointment.date.toISOString(),
+    '2099-12-31T00:00:00.000Z',
+  )
 })
 
 test('rejects invalid doctor ids before calling next', () => {

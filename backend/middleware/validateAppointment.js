@@ -12,17 +12,17 @@ const allowedTimeSlots = [
 ]
 const allowedVisitTypes = ['in-person', 'video']
 
-function parseLocalDate(value) {
+function parseUtcDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return null
   }
 
   const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(year, month - 1, day)
+  const date = new Date(Date.UTC(year, month - 1, day))
   if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
   ) {
     return null
   }
@@ -43,16 +43,20 @@ function validateAppointment(req, res, next) {
     })
   }
 
-  const date = parseLocalDate(dateValue)
+  const date = parseUtcDate(dateValue)
   if (!date) {
     return res.status(400).json({
       success: false,
       message: 'date must be a valid date in YYYY-MM-DD format.',
     })
   }
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  if (date < today) {
+  const now = new Date()
+  const todayUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  )
+  if (date.getTime() < todayUtc) {
     return res.status(400).json({
       success: false,
       message: 'date cannot be in the past.',

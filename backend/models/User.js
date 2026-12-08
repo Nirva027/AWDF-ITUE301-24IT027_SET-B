@@ -27,7 +27,7 @@ const userSchema = new mongoose.Schema(
     phone: {
       type: String,
       required: true,
-      match: /^\+?[1-9]\d{7,14}$/,
+      match: /^\d{10}$/,
     },
     role: {
       type: String,

@@ -3,7 +3,12 @@ const mongoose = require('mongoose')
 const Appointment = require('../models/Appointment')
 const Doctor = require('../models/Doctor')
 
-const activeStatuses = ['booked', 'checked-in', 'in-consultation']
+const nonCancelledStatuses = [
+  'booked',
+  'checked-in',
+  'in-consultation',
+  'completed',
+]
 const nextStatuses = {
   booked: 'checked-in',
   'checked-in': 'in-consultation',
@@ -11,20 +16,20 @@ const nextStatuses = {
 }
 
 function createAppointmentNo() {
-  return `MS-${randomBytes(4).toString('hex').toUpperCase()}`
+  return `MS${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`
 }
 
 async function createAppointment(req, res) {
   const { doctorId, date, timeSlot, visitType } = req.validatedAppointment
   const doctor = await Doctor.findById(doctorId)
   if (!doctor) {
-    return res.status(404).json({
+    return res.status(400).json({
       success: false,
-      message: 'Doctor not found.',
+      message: 'Doctor does not exist.',
     })
   }
   if (!doctor.isAvailable) {
-    return res.status(409).json({
+    return res.status(400).json({
       success: false,
       message: 'This doctor is not currently available.',
     })
@@ -34,7 +39,7 @@ async function createAppointment(req, res) {
     doctorId,
     date,
     timeSlot,
-    status: { $in: activeStatuses },
+    status: { $in: nonCancelledStatuses },
   }).select('_id')
   if (existingAppointment) {
     return res.status(409).json({
@@ -67,7 +72,7 @@ async function createAppointment(req, res) {
 async function listMyAppointments(req, res) {
   const appointments = await Appointment.find({ patientId: req.user.id })
     .populate('doctorId', 'name specialization')
-    .sort({ date: 1, timeSlot: 1 })
+    .sort({ date: -1, createdAt: -1 })
     .lean()
   return res.status(200).json(appointments)
 }
@@ -94,7 +99,7 @@ async function cancelAppointment(req, res) {
     })
   }
   if (appointment.status !== 'booked') {
-    return res.status(409).json({
+    return res.status(400).json({
       success: false,
       message: 'Only booked appointments can be cancelled.',
     })
@@ -124,10 +129,13 @@ async function advanceAppointmentStatus(req, res) {
   }
 
   const nextStatus = nextStatuses[appointment.status]
-  if (!nextStatus) {
-    return res.status(409).json({
+  if (
+    !nextStatus ||
+    (req.body?.status !== undefined && req.body.status !== nextStatus)
+  ) {
+    return res.status(400).json({
       success: false,
-      message: 'This appointment has no further status transition.',
+      message: 'Appointment status must advance to the next allowed status.',
     })
   }
 
