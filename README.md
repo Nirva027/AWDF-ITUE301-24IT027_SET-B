@@ -1,108 +1,149 @@
 # itue301-exam-24IT027-B — MediSlot
 
-MediSlot is a clinic appointment booking application. This implementation
-covers **Set B, Tasks 1 and 2: React architecture, routing, API consumption,
-lazy loading, and measured bundle performance**. The Express/MongoDB backend
-is pending the Task 3 question and will provide the API consumed by the
-frontend.
+MediSlot is a clinic appointment booking system built for Set B. The current
+implementation covers Tasks 1–3: React pages and routing, API consumption and
+lazy loading, and the Express/Mongoose REST API.
 
-## Folder structure
+## Project structure
 
 ```text
+backend/
+  controllers/       Auth, doctor, and appointment handlers
+  middleware/        Logger, JWT guard, role guard, validation, errors
+  models/            User, Doctor, and Appointment Mongoose models
+  routes/            Versioned API route modules
+  tests/             Node.js middleware and validation tests
+  app.js              Express middleware pipeline and route mounting
+  server.js           MongoDB connection and HTTP startup
 frontend/
-  src/
-    components/       Reusable navigation, route guard, appointment card
-    context/           Global authentication state
-    pages/             Login, booking, appointments, doctor panel
-    App.jsx            Client-side routes and lazy doctor route
-    api.js             Fetch helper for /api/v1
-.env.example           Local backend configuration template
+  src/components/     NavBar, ProtectedRoute, AppointmentCard
+  src/context/        Global authentication state
+  src/pages/          Login, booking, appointments, doctor panel
+  src/App.jsx         Client-side routes and lazy doctor route
+  src/api.js          Fetch helper for the versioned API
+.env.example          Root backend configuration template
 ```
 
-## Frontend setup
+## Requirements
 
-Requirements: Node.js and npm.
+- Node.js 18 or newer and npm.
+- MongoDB Community Server running locally, or a MongoDB Atlas connection URI.
+
+## MongoDB and environment setup
+
+1. Start MongoDB locally, or create an Atlas database and copy its connection URI.
+2. From the project root, copy `.env.example` to `.env` and set `MONGO_URI`
+   and a long random `JWT_SECRET`. Keep `.env` private; Git ignores it.
+3. The models create the exact collections `User`, `Doctor`, and `Appointment`.
+   Add at least one doctor document to `Doctor` in MongoDB Compass, for example:
+
+   ```json
+   {
+     "name": "Asha Patel",
+     "specialization": "Cardiology",
+     "consultationFee": 500,
+     "isAvailable": true
+   }
+   ```
+
+4. Register a doctor login through `/api/v1/auth/register` like a patient.
+   Then, in MongoDB Compass, edit that user's `role` from `patient` to `doctor`.
+   The password is already bcrypt-hashed; do not replace it. The `Doctor`
+   profile is a separate document used for fees and availability.
+
+## Run the backend
+
+In PowerShell:
 
 ```powershell
-cd frontend
+Set-Location 'backend'
+npm install
+npm start
+```
+
+`npm start` runs `node server.js`. The API listens on the `PORT` from the root
+`.env` (default: 5000) after MongoDB connects.
+
+## Run the frontend
+
+In a second PowerShell window:
+
+```powershell
+Set-Location 'frontend'
+Copy-Item .env.example .env
 npm install
 npm run dev
 ```
 
-Vite prints the local URL after startup. For a production build:
+Open the Vite URL printed in the terminal (usually `http://localhost:5173`).
+For a production build, run `npm run build`. The Doctor Panel is protected by
+the doctor role and loaded on demand through `React.lazy()` and `Suspense`.
+
+## API endpoints
+
+Base URL: `http://localhost:5000/api/v1`. Protected endpoints require
+`Authorization: Bearer <token>`.
+
+| Method | Endpoint | Access | Result |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | Public | Create a patient; client role is ignored |
+| POST | `/auth/login` | Public | Verify credentials and issue a 1-hour JWT |
+| GET | `/doctors` | Public | List doctors and consultation fees |
+| PATCH | `/doctors/:id` | Doctor | Toggle doctor availability |
+| POST | `/appointments` | Patient | Validate and book an appointment |
+| GET | `/appointments/my` | Patient | List the authenticated patient's appointments |
+| PATCH | `/appointments/:id/cancel` | Owner | Cancel own booked appointment |
+| PATCH | `/appointments/:id/status` | Doctor | Advance to the next visit status |
+
+`POST /appointments` accepts `doctorId`, `date` (`YYYY-MM-DD`), `timeSlot`, and
+`visitType`. The API calculates the fee from the doctor's fee (80% for video,
+rounded to the nearest rupee) and returns `appointmentNo`. Active doctor/date/
+time-slot collisions return HTTP 409. Invalid booking bodies are rejected
+before the controller performs a database query.
+
+## Test with Postman or Thunder Client
+
+Set the Postman `baseUrl` variable to `http://localhost:5000/api/v1`. Then:
+
+1. Register a patient using `POST {{baseUrl}}/auth/register` with JSON fields
+   `name`, `email`, `password`, and `phone`; registration always assigns
+   `patient`, even if the body contains another role.
+2. Log in using `POST {{baseUrl}}/auth/login` and copy the returned token into
+   the Bearer Token authorization field.
+3. Call `GET {{baseUrl}}/doctors`, then submit a valid appointment to
+   `POST {{baseUrl}}/appointments`. Use the returned `_id` for cancel/status
+   requests and `GET {{baseUrl}}/appointments/my` to verify the result.
+4. Test missing/expired tokens (401), wrong roles or owners (403), invalid
+   appointment bodies (400), unknown routes (404), and a duplicate slot (409).
+
+Run the automated middleware and validation tests with:
 
 ```powershell
-npm run build
+Set-Location 'backend'
+npm test
 ```
 
-The Doctor Panel is imported with `React.lazy()` and rendered inside
-`Suspense`. The build emits a separate `DoctorPanel-<hash>.js` chunk.
+## Richardson Maturity Model
 
-## Task 2 API integration
+The API reaches **Level 2**: it exposes resource-oriented URLs, uses HTTP verbs
+for operations, and returns JSON with meaningful HTTP status codes.
+It is not Level 3 because responses do not include hypermedia links/actions (HATEOAS).
 
-Set `VITE_API_URL` in `frontend/.env` to the backend base URL, for example
-`http://localhost:5000/api/v1`. Copy `frontend/.env.example` to
-`frontend/.env` after the backend is available. The frontend calls:
+## Task 2 performance measurements
 
-- `GET /appointments/my` with the bearer token; status and visit-type filters
-  run against the fetched array without another request.
-- `PATCH /appointments/:id/cancel`; the returned appointment replaces its
-  matching entry in the local array.
-- `POST /appointments`; the booking confirmation uses the server's
-  `appointmentNo`, and API errors are displayed to the user.
-- `GET /doctors` to populate the booking form.
-
-The appointments page logs out and redirects to `/` on HTTP 401. The Doctor
-Panel is restricted to the doctor role; other authenticated users are sent to
-`/my-appointments`.
-
-### Bundle measurements
-
-Both builds used Vite production mode and the same Task 2 source. The only
-difference was a static `DoctorPanel` import in the eager baseline versus
-`React.lazy()`/`Suspense` in the lazy build. Sizes below are the raw main-entry
-JavaScript sizes from Vite; gzip sizes are shown for comparison.
+Both Vite production builds used the same Task 2 source; only the eager static
+Doctor Panel import versus `React.lazy()`/`Suspense` differed. Values are the
+raw main-entry JavaScript size and its Vite-reported gzip size.
 
 | Variant | Main JavaScript | Gzip | Doctor Panel chunk |
 | --- | ---: | ---: | ---: |
 | Eager import (before lazy loading) | 271.68 kB | 85.83 kB | Included in main bundle |
-| Lazy route (after lazy loading) | 272.97 kB | 86.46 kB | 0.70 kB (0.36 kB gzip) |
+| Lazy route (after lazy loading) | 272.97 kB | 86.47 kB | 0.70 kB (0.36 kB gzip) |
 
-This Doctor Panel is intentionally a small placeholder, so the lazy-loading
-runtime slightly increases the entry bundle (1.29 kB) while deferring a
-separate 0.70 kB route chunk. Code splitting is verified, but these measurements
-do not show an initial-bundle size reduction for such a small page.
-
-### Screenshots
-
-The DevTools Slow 3G screenshot should be captured with the Task 3 API running
-and a doctor account signed in. It should show the `DoctorPanel` chunk request
-only after navigating to `/doctor`; the backend and a doctor account are not
-part of the supplied Task 1/2 code yet.
-
-## Backend and MongoDB
-
-Backend setup is not part of the supplied Task 1 implementation. The API
-contract used by this frontend is:
-
-- `POST /api/v1/auth/login` returns `{ "token": "...", "user": { "name": "...", "role": "patient" } }`.
-- `GET /api/v1/doctors` returns a JSON array of doctors with `_id`, `name`,
-  `specialization`, and `consultationFee`.
-- Appointment requests use `/api/v1/appointments`; authenticated requests
-  include `Authorization: Bearer <token>`.
-
-The root `.env.example` documents the MongoDB URI, JWT secret, and backend port
-expected by the later backend tasks. Copy it to `.env` only when implementing
-the backend; `.env` is ignored by Git.
-
-## Task 1 implementation notes
-
-- `AuthContext` holds `user`, `token`, and `role`, with `login()` and `logout()`.
-- `ProtectedRoute` redirects unauthenticated users to `/`; the Doctor Panel
-  additionally requires the `doctor` role.
-- `AppointmentCard` is presentational. It formats dates as `DD/MM/YYYY`,
-  displays status colors and the video tag, and passes the appointment number
-  to its cancel callback.
-- The booking fee is computed during render: full consultation fee for
-  in-person visits and `Math.round(consultationFee * 0.8)` for video visits.
-- Booking and appointment pages display loading states and report API errors.
+The small Doctor Panel makes the lazy-loading runtime larger than the code
+removed from the entry bundle: the entry increases by about 1.29 kB, while a
+separate 0.70 kB chunk is deferred until the doctor route is opened. The
+separate chunk confirms code splitting, but this tiny page does not reduce the
+initial JavaScript size. A DevTools Slow 3G screenshot should be captured after
+the database is running and a doctor account can sign in; it should show the
+chunk requested only on `/doctor`.
